@@ -13,20 +13,26 @@
 
 #include <linux/compiler.h>
 #include <linux/export.h>
+#include <linux/kernel.h>
 #include <linux/types.h>
 
 #include <linux/extremerom/bootmode.h>
+#include <linux/extremerom/brightness.h>
 
 static bool bootanim_set_brightness = false;
 
-int hwc_get_brightness(int brightness)
+static int hwc_get_brightness(int brightness)
 {
 	// Only work around this if we are past boot animation.
-	if (bootanim_set_brightness)
+	if (bootanim_set_brightness) {
+		if (brightness > INT_MAX / 100)
+			return INT_MAX;
+		if (brightness < INT_MIN / 100)
+			return INT_MIN;
 		return brightness * 100;
-	else
-		bootanim_set_brightness = true;
+	}
 
+	bootanim_set_brightness = true;
 	return brightness;
 }
 
@@ -42,9 +48,9 @@ int get_fixed_brightness(int brightness)
 	 *
 	 * 3. We are in system, and we are not in bootanimation.
 	 *    Apply the brightness hack.
-	*/
+	 */
 
-	if(likely(get_extremerom_bootmode() == BOOTMODE_NORMAL))
+	if (likely(get_extremerom_bootmode() == BOOTMODE_NORMAL))
 		return hwc_get_brightness(brightness);
 	else
 		return brightness;

@@ -4,128 +4,106 @@ on:
   workflow_dispatch:
     inputs:
       model:
-        description: "Model to build (leave empty to build all)"
+        description: "Model to build ('all' builds all Note 10 models, 'all_s10' builds all S10 models)"
         required: false
         default: "all"
         type: choice
         options:
-        - all
-        - d1
-        - d1xks
-        - d2s
-        - d2x
-        - d2xks
+          - all
+          - all_s10
+          - d1
+          - d1xks
+          - d2s
+          - d2x
+          - d2xks
+          - beyond0lte
+          - beyond1lte
+          - beyond2lte
+          - beyondx
+      ksu:
+        description: "Include KernelSU-Next"
+        required: false
+        default: true
+        type: boolean
+      recovery:
+        description: "Build recovery kernel (disables KernelSU)"
+        required: false
+        default: false
+        type: boolean
 
 jobs:
-  setup:
+  resolve_matrix:
     runs-on: ubuntu-latest
     outputs:
-      should_build_all: ${{ github.event.inputs.model == 'all' }}
+      models: ${{ steps.set-matrix.outputs.models }}
     steps:
-      - name: Install dependencies
+      - name: Resolve target models
+        id: set-matrix
+        run: |
+          MODEL="${{ github.event.inputs.model }}"
+          case "$MODEL" in
+            all|"")
+              MODELS='["d1","d1xks","d2s","d2x","d2xks"]'
+              ;;
+            all_s10)
+              MODELS='["beyond0lte","beyond1lte","beyond2lte","beyondx"]'
+              ;;
+            *)
+              MODELS="[\"$MODEL\"]"
+              ;;
+          esac
+          echo "models=$MODELS" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: resolve_matrix
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJson(needs.resolve_matrix.outputs.models) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git-core gnupg flex bison build-essential zip curl zlib1g-dev libc6-dev-i386 x11proto-core-dev libx11-dev lib32z1-dev libgl1-mesa-dev libxml2-utils xsltproc unzip fontconfig
-      - name: Set should_build_all output
-        run: echo "should_build_all=${{ github.event.inputs.model == 'all' }}" >> $GITHUB_OUTPUT
+          sudo apt-get install -y \
+            bc bison build-essential cpio curl flex git-core gnupg \
+            libelf-dev libssl-dev libxml2-utils patchelf python3 unzip xsltproc zip zlib1g-dev zstd
 
-  build_d1:
-    needs: setup
-    runs-on: ubuntu-latest
-    if: ${{ github.event.inputs.model == 'd1' || needs.setup.outputs.should_build_all == 'true' }}
-    steps:
-      - uses: actions/checkout@v4
+      - name: Cache Neutron Clang 18 toolchain
+        uses: actions/cache@v4
         with:
-          submodules: 'recursive'
-      - name: Update submodules
-        run: |
-          git submodule update --init --recursive
-          git submodule update --remote
-      - name: Build for d1
-        run: ./workflows.sh -m d1 -k Y -r N
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ExtremeKRNL-Nexus-d1
-          path: build/out/d1/zip
+          path: toolchain/neutron_18
+          key: neutron-clang-18-05012024
 
-  build_d1xks:
-    needs: setup
-    runs-on: ubuntu-latest
-    if: ${{ github.event.inputs.model == 'd1xks' || needs.setup.outputs.should_build_all == 'true' }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: 'recursive'
-      - name: Update submodules
-        run: |
-          git submodule update --init --recursive
-          git submodule update --remote
-      - name: Build for d1xks
-        run: ./workflows.sh -m d1xks -k Y -r N
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ExtremeKRNL-Nexus-d1xks
-          path: build/out/d1xks/zip
-
-  build_d2s:
-    needs: setup
-    runs-on: ubuntu-latest
-    if: ${{ github.event.inputs.model == 'd2s' || needs.setup.outputs.should_build_all == 'true' }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: 'recursive'
-          token: ${{ secrets.FCK_SUBMODULES }}
-      - name: Update submodules
+      - name: Ensure submodules are initialized (pinned revision)
         run: |
           git submodule sync --recursive
-          git submodule update --init --force --recursive --remote
-      - name: Build for d2s
-        run: ./workflows.sh -m d2s -k Y -r N
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ExtremeKRNL-Nexus-d2s
-          path: build/out/d2s/zip
-
-  build_d2x:
-    needs: setup
-    runs-on: ubuntu-latest
-    if: ${{ github.event.inputs.model == 'd2x' || needs.setup.outputs.should_build_all == 'true' }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: 'recursive'
-      - name: Update submodules
-        run: |
           git submodule update --init --recursive
-          git submodule update --remote
-      - name: Build for d2x
-        run: ./workflows.sh -m d2x -k Y -r N
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ExtremeKRNL-Nexus-d2x
-          path: build/out/d2x/zip
 
-  build_d2xks:
-    needs: setup
-    runs-on: ubuntu-latest
-    if: ${{ github.event.inputs.model == 'd2xks' || needs.setup.outputs.should_build_all == 'true' }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          submodules: 'recursive'
-      - name: Update submodules
+      - name: Build kernel for ${{ matrix.model }}
         run: |
-          git submodule update --init --recursive
-          git submodule update --remote
-      - name: Build for d2xks
-        run: ./workflows.sh -m d2xks -k Y -r N
-      - name: Upload artifact
+          KSU_FLAG="${{ github.event.inputs.ksu == 'true' && 'y' || 'n' }}"
+          REC_FLAG="${{ github.event.inputs.recovery == 'true' && 'y' || 'n' }}"
+          ./workflows.sh -m "${{ matrix.model }}" -k "$KSU_FLAG" -r "$REC_FLAG"
+
+      - name: Upload flashable zip artifact
+        if: ${{ github.event.inputs.recovery != 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: ExtremeKRNL-Nexus-d2xks
-          path: build/out/d2xks/zip
+          name: ExtremeKRNL-Nexus-${{ matrix.model }}
+          path: build/out/${{ matrix.model }}/zip
+
+      - name: Upload recovery images artifact
+        if: ${{ github.event.inputs.recovery == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ExtremeKRNL-Recovery-${{ matrix.model }}
+          path: |
+            build/out/${{ matrix.model }}/Image
+            build/out/${{ matrix.model }}/dtb.img
+            build/out/${{ matrix.model }}/dtbo.img
