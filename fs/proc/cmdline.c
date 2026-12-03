@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0
 #include <linux/fs.h>
 #include <linux/init.h>
+#include <linux/kernel.h>
 #include <linux/proc_fs.h>
 #include <linux/seq_file.h>
+#include <linux/string.h>
 #include <asm/setup.h>
 
 enum {
@@ -34,59 +36,53 @@ static const struct file_operations cmdline_proc_fops = {
 #ifdef CONFIG_PROC_SPOOF_CMDLINE
 static int process_flag(int replace, const char *flag, const char *new_var)
 {
-	char *start_flag, *end_flag, *next_flag;
-	char *last_char = new_command_line + COMMAND_LINE_SIZE;
-	size_t rest_len, flag_len, cmd_len, var_len, nvar_len;
+	char *search = new_command_line;
+	char *start_flag, *end_flag;
+	size_t flag_len = strlen(flag);
+	size_t cmd_len, nvar_len = 0, needed;
 	int ret = 0;
 
+	if (!flag_len)
+		return 0;
+
+	if (replace) {
+		if (!new_var)
+			return 0;
+		nvar_len = strlen(new_var);
+	}
+
 	/* Ensure all instances of a flag are removed */
-	while ((start_flag = strnstr(new_command_line, flag, COMMAND_LINE_SIZE))) {
-		end_flag = strnchr(start_flag, last_char - start_flag, ' ');
-
-		/* this may happend when copied cmdline is filled up fully */
-		if (end_flag > last_char)
-			end_flag = last_char;
-
-		cmd_len = strlen(new_command_line);
-		if (unlikely(cmd_len > COMMAND_LINE_SIZE))
-			break;
-
-		next_flag = end_flag + 1;
-		rest_len = (size_t)(last_char - end_flag);
-		flag_len = (size_t)(end_flag - start_flag);
-
-		if (replace) {
-			if (!new_var)
-				break;
-
-			nvar_len = strlen(new_var);
-			var_len = flag_len - strlen(flag);
-
-			// sanity check
-			if (nvar_len > var_len &&
-			    (cmd_len + (nvar_len - var_len)) > COMMAND_LINE_SIZE)
-				break;
+	while ((start_flag = strstr(search, flag)) != NULL) {
+		/* Match only at the beginning of cmdline or after a space */
+		if (start_flag != new_command_line && *(start_flag - 1) != ' ') {
+			search = start_flag + flag_len;
+			continue;
 		}
 
-		if (rest_len)
-			memmove(start_flag, next_flag, rest_len);
-
-		memset(last_char - flag_len, '\0', flag_len);
-
-		ret++;
-
-		/* remove token first, insert at the last */
-		if (replace) {
-			cmd_len = strlen(new_command_line);
-			if (unlikely(cmd_len > COMMAND_LINE_SIZE))
-				break;
-
-			sprintf(new_command_line + cmd_len, " %s%s", flag, new_var);
-
-			// TODO: restrict rest space clean
-
-			/* avoid dead loop */
+		end_flag = strchr(start_flag, ' ');
+		if (end_flag) {
+			char *next_flag = end_flag + 1;
+			memmove(start_flag, next_flag, strlen(next_flag) + 1);
+			ret++;
+			search = start_flag;
+		} else {
+			if (start_flag > new_command_line && *(start_flag - 1) == ' ')
+				*(start_flag - 1) = '\0';
+			else
+				*start_flag = '\0';
+			ret++;
 			break;
+		}
+	}
+
+	/* Append replacement once at the end if at least one instance existed */
+	if (replace && ret > 0) {
+		cmd_len = strlen(new_command_line);
+		needed = (cmd_len ? 1 : 0) + flag_len + nvar_len + 1;
+		if (cmd_len + needed <= sizeof(new_command_line)) {
+			scnprintf(new_command_line + cmd_len,
+				  sizeof(new_command_line) - cmd_len,
+				  "%s%s%s", cmd_len ? " " : "", flag, new_var);
 		}
 	}
 
@@ -96,8 +92,7 @@ static int process_flag(int replace, const char *flag, const char *new_var)
 
 static int __init proc_cmdline_init(void)
 {
-	memcpy(new_command_line, saved_command_line,
-		min((size_t)COMMAND_LINE_SIZE, strlen(saved_command_line)));
+	strlcpy(new_command_line, saved_command_line, sizeof(new_command_line));
 
 #ifdef CONFIG_PROC_SPOOF_CMDLINE
 	/*

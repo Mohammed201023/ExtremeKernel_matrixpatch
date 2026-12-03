@@ -108,16 +108,25 @@ static DEFINE_MUTEX(selinux_sdcardfs_lock);
 // ] SEC_SELINUX_PORTING_COMMON
 
 #ifdef CONFIG_SECURITY_SELINUX_DEVELOP
+#ifdef CONFIG_SECURITY_SELINUX_ALWAYS_ENFORCE
+static int selinux_enforcing_boot = 1;
+#else
 static int selinux_enforcing_boot;
+#endif
 
 static int __init enforcing_setup(char *str)
 {
+#ifdef CONFIG_SECURITY_SELINUX_ALWAYS_ENFORCE
+	selinux_enforcing_boot = 1;
+#elif defined(CONFIG_SECURITY_SELINUX_ALWAYS_PERMISSIVE)
+	selinux_enforcing_boot = 0;
+#else
 	unsigned long enforcing;
 	if (!kstrtoul(str, 0, &enforcing)){
 		selinux_enforcing_boot = enforcing ? 1 : 0;
 	}
+#endif
 	return 1;
-	
 }
 __setup("enforcing=", enforcing_setup);
 #else
