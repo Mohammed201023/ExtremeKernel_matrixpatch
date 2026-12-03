@@ -1,33 +1,48 @@
-ExtremeKernel for Exynos 9825 devices Supported devices:
+ExtremeKernel for Exynos 9820 / 9825 devices (Linux 4.14.356)
 
-N970F - Note 10 - d1
+Supported devices:
 
-N971N - Note 10 5G (Korean) - d1xks
+Exynos 9825 (Galaxy Note 10 series):
+- N970F - Note 10 - d1
+- N971N - Note 10 5G (Korean) - d1xks
+- N975F - Note 10+ - d2s
+- N976B - Note 10+ 5G - d2x
+- N976N - Note 10+ 5G (Korean) - d2xks
 
-N975F - Note 10+ - d2s
+Exynos 9820 (Galaxy S10 series):
+- G970F - S10e - beyond0lte
+- G973F - S10 - beyond1lte
+- G975F - S10+ - beyond2lte
+- G977B - S10 5G - beyondx
 
-N976B - Note 10+ 5G - d2x
-
-N976N - Note 10+ 5G (Korean) - d2xks
 --------------------------------------------------------------------------------
-Build instructions: Set up build environment as per Google documentation https://source.android.com/docs/setup/start/requirements
+Build instructions:
 
-Properly clone repository with submodules (KernelSU and toolchains) git clone --recurse-submodules https://github.com/Dereks1233/ExtremeKernel_Nexus.git
+1. Set up build environment as per Google documentation:
+   https://source.android.com/docs/setup/start/requirements
+   (Ensure bc, bison, cpio, curl, flex, libelf-dev, libssl-dev, patchelf, zip, and zstd are installed.)
 
-Build for your device ./build.sh -m d2s
+2. Properly clone the repository with submodules (KernelSU-Next):
+   git clone --recurse-submodules https://github.com/Mohammed201023/ExtremeKernel_matrixpatch.git
 
-Fetch the flashable zip of the kernel that was just compiled build/out/[your_device]/ExtremeKernel...zip
+3. Build for your device:
+   ./build.sh -m d2s -k y        # With KernelSU-Next
+   ./build.sh -m d2s -k n        # Without KernelSU-Next
+   ./build.sh -m d2s -r y        # Recovery kernel (TWRP)
 
-Flash it using a supported recovery like TWRP
+   (To use a system Clang 18 + LLD toolchain instead of downloading Neutron Clang 18,
+    run: USE_SYSTEM_CLANG=1 ./build.sh -m d2s -k y)
+
+4. Fetch the flashable zip of the kernel that was just compiled:
+   build/out/[your_device]/ExtremeKRNL-v1-*.zip
+
+5. Flash it using a supported recovery like TWRP.
 
 Enjoy!
+
 --------------------------------------------------------------------------------
 Thanks to:
-
-ExtremeXT For this kernel
-
-Ocin4ever For His kernel fork
-
-Rifsxd For KernelSU-Next
-
-and sidex15 For his backport of susfs
+- ExtremeXT for ExtremeKernel
+- Ocin4ever for his kernel fork
+- Rifsxd for KernelSU-Next
+- sidex15 for his SUSFS backport
